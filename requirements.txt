@@ -1,0 +1,10 @@
+anthropic>=2.18
+python-dotenv>=1.0
+pyyaml>=6.0
+paramiko>=3.4
+playwright>=1.45
+mss>=9.0
+pyautogui>=0.9.54
+pillow>=10.0
+fastapi>=0.110
+uvicorn[standard]>=0.29

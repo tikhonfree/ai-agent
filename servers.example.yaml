@@ -1,0 +1,10 @@
+# Скопируйте в servers.yaml и впишите свои серверы.
+# Агент сможет выполнять на них команды по SSH: ssh_exec(server="main", command="...")
+servers:
+  main:
+    host: 203.0.113.10        # IP или домен сервера
+    port: 22
+    user: root
+    key_file: ~/.ssh/id_ed25519   # путь к SSH-ключу (рекомендуется)
+    # password_env: MAIN_SERVER_PASSWORD   # или имя переменной в .env с паролем
+    description: "Мой VPS: сайт на nginx + docker"

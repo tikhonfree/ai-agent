@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#111418">
+<title>AI-агент</title>
+<style>
+  :root { --bg:#111418; --panel:#1a1f26; --line:#2a313b; --text:#e7ebf0; --muted:#8a94a3; --accent:#4f8cff; --err:#ff6b6b; --warn:#ffb648; --ok:#3ecf8e; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font:16px/1.45 -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display:flex; flex-direction:column; height:100dvh; }
+  header { display:flex; align-items:center; gap:8px; padding:10px 14px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:17px; margin:0; flex:1; }
+  #status { font-size:13px; color:var(--muted); }
+  button { font:inherit; border:1px solid var(--line); background:#232a33; color:var(--text); border-radius:10px; padding:8px 12px; cursor:pointer; }
+  button:active { transform:scale(.97); }
+  button.primary { background:var(--accent); border-color:var(--accent); color:#fff; }
+  button.danger { background:#3a1f22; border-color:#5a2a2f; color:#ffb4b4; }
+  #log { flex:1; overflow-y:auto; padding:14px; display:flex; flex-direction:column; gap:10px; }
+  .msg { max-width:min(760px, 92%); padding:10px 13px; border-radius:14px; white-space:pre-wrap; word-wrap:break-word; }
+  .user { align-self:flex-end; background:var(--accent); color:#fff; border-bottom-right-radius:4px; }
+  .bot { align-self:flex-start; background:var(--panel); border:1px solid var(--line); border-bottom-left-radius:4px; }
+  .update { align-self:flex-start; color:var(--muted); font-size:14px; font-style:italic; }
+  .tool { align-self:flex-start; font:13px/1.4 ui-monospace, Menlo, Consolas, monospace; color:#9cc3ff; background:#151a21; border:1px solid var(--line); border-radius:8px; padding:6px 9px; max-width:92%; white-space:pre-wrap; word-break:break-all; }
+  .tool .res { color:var(--muted); margin-top:4px; display:none; }
+  .tool.open .res { display:block; }
+  .tool.err { color:var(--err); }
+  .error { align-self:center; color:var(--err); font-size:14px; }
+  .confirm { align-self:stretch; background:#2b2414; border:1px solid #5c4a1c; border-radius:12px; padding:12px; }
+  .confirm pre { white-space:pre-wrap; margin:0 0 10px; font:13px ui-monospace, Menlo, monospace; color:var(--warn); }
+  .confirm .btns { display:flex; gap:8px; }
+  .file { align-self:flex-start; background:#13261d; border:1px solid #1f4a35; border-radius:12px; padding:10px 12px; }
+  .file a { color:var(--ok); font-weight:600; }
+  footer { border-top:1px solid var(--line); background:var(--panel); padding:10px; padding-bottom:max(10px, env(safe-area-inset-bottom)); }
+  #attached { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:6px; }
+  #attached span { font-size:13px; background:#232a33; border-radius:8px; padding:3px 8px; }
+  .row { display:flex; gap:8px; align-items:flex-end; }
+  textarea { flex:1; resize:none; max-height:160px; min-height:44px; font:inherit; color:var(--text); background:#0e1115; border:1px solid var(--line); border-radius:12px; padding:10px 12px; }
+  #screenBox { display:none; position:fixed; inset:0; background:rgba(0,0,0,.9); z-index:10; align-items:center; justify-content:center; flex-direction:column; gap:10px; }
+  #screenBox img { max-width:100%; max-height:85vh; border-radius:8px; }
+  #login { display:none; padding:30px 16px; max-width:420px; margin:auto; text-align:center; }
+  #login input { width:100%; font:inherit; padding:12px; border-radius:10px; border:1px solid var(--line); background:#0e1115; color:var(--text); margin:12px 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🤖 AI-агент</h1>
+  <span id="status">подключение…</span>
+  <button id="screenBtn" title="Экран компьютера">🖥</button>
+  <button id="newBtn" title="Новый разговор">＋</button>
+</header>
+
+<div id="login">
+  <h2>Вход</h2>
+  <p>Введите пароль WEB_TOKEN из файла .env</p>
+  <input id="tokenInput" type="password" autocomplete="current-password">
+  <button class="primary" id="loginBtn">Войти</button>
+</div>
+
+<div id="log"></div>
+
+<footer>
+  <div id="attached"></div>
+  <div class="row">
+    <button id="attachBtn" title="Прикрепить фото или файл">📎</button>
+    <input id="fileInput" type="file" multiple hidden>
+    <textarea id="input" rows="1" placeholder="Что сделать? Например: напиши отзыв на сайте с этим фото"></textarea>
+    <button id="sendBtn" class="primary">➤</button>
+    <button id="stopBtn" class="danger" hidden>■</button>
+  </div>
+</footer>
+
+<div id="screenBox">
+  <img id="screenImg" alt="Экран">
+  <button id="closeScreen">Закрыть</button>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const log = $("log"), input = $("input");
+let ws, token = localStorage.getItem("agentToken") || new URLSearchParams(location.search).get("token") || "";
+let botEl = null, lastTool = null, busy = false, pendingFiles = [], screenTimer = null;
+
+function scroll() { log.scrollTop = log.scrollHeight; }
+function add(cls, text) {
+  const el = document.createElement("div");
+  el.className = cls; el.textContent = text || "";
+  log.appendChild(el); scroll(); return el;
+}
+function setBusy(b) {
+  busy = b; $("sendBtn").hidden = b; $("stopBtn").hidden = !b;
+  $("status").textContent = b ? "работает…" : "готов";
+}
+
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
+  ws.onopen = () => { $("login").style.display = "none"; log.style.display = ""; };
+  ws.onclose = (e) => {
+    if (e.code === 4401) { showLogin(); return; }
+    $("status").textContent = "нет связи, переподключаюсь…";
+    setTimeout(connect, 2000);
+  };
+  ws.onmessage = (e) => handle(JSON.parse(e.data));
+}
+
+function handle(m) {
+  switch (m.type) {
+    case "hello":
+      setBusy(m.busy);
+      $("screenBtn").hidden = !m.desktop;
+      (m.notes || []).forEach(n => add("update", n));
+      break;
+    case "echo": add("msg user", m.text); botEl = null; setBusy(true); break;
+    case "text":
+      if (!botEl) { if (!m.text.trim()) break; botEl = add("msg bot", ""); }
+      botEl.textContent += m.text; scroll(); break;
+    case "update": botEl = null; add("update", "… " + m.text); break;
+    case "tool":
+      botEl = null; lastTool = add("tool", m.text);
+      lastTool.onclick = function () { this.classList.toggle("open"); };
+      break;
+    case "tool_result":
+      if (lastTool) {
+        const r = document.createElement("div"); r.className = "res"; r.textContent = m.text;
+        lastTool.appendChild(r); if (m.error) lastTool.classList.add("err", "open");
+      } else if (m.error) add("error", m.text);
+      break;
+    case "confirm": {
+      botEl = null;
+      const box = add("confirm", "");
+      box.id = "confirm-" + m.id;
+      box.innerHTML = `<pre></pre><div class="btns"><button class="primary">Разрешить</button><button class="danger">Запретить</button></div>`;
+      box.querySelector("pre").textContent = m.text;
+      const [yes, no] = box.querySelectorAll("button");
+      const answer = (ok) => { ws.send(JSON.stringify({type: "confirm", id: m.id, ok})); box.querySelector(".btns").textContent = ok ? "✅ Разрешено" : "⛔ Запрещено"; };
+      yes.onclick = () => answer(true); no.onclick = () => answer(false);
+      if (navigator.vibrate) navigator.vibrate(200);
+      break;
+    }
+    case "confirm_closed": {
+      const box = $("confirm-" + m.id);
+      const btns = box && box.querySelector(".btns");
+      if (btns && btns.querySelector("button")) btns.textContent = "— вопрос закрыт";
+      break;
+    }
+    case "file": {
+      botEl = null;
+      const el = add("file", "");
+      const a = document.createElement("a");
+      a.href = `/files/${m.id}?token=${encodeURIComponent(token)}`; a.download = m.name;
+      a.textContent = `⬇ Скачать ${m.name} (${(m.size / 1024).toFixed(0)} КБ)`;
+      el.appendChild(a); break;
+    }
+    case "error": botEl = null; add("error", m.text); break;
+    case "done": botEl = null; setBusy(false); break;
+    case "reset": log.innerHTML = ""; add("update", "Новый разговор"); break;
+  }
+}
+
+// --- вложения: фото уменьшаются прямо на планшете, чтобы быстрее отправлялись ---
+function readAsDataURL(blob) { return new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); }); }
+async function prepare(file) {
+  if (file.type.startsWith("image/") && !file.type.includes("gif")) {
+    try {
+      const bmp = await createImageBitmap(file);
+      const k = Math.min(1, 2560 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+      c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
+      const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.9));
+      const name = file.name.replace(/\.[^.]+$/, "") + ".jpg";
+      return {name, data: (await readAsDataURL(blob)).split(",")[1]};
+    } catch (e) { /* формат не поддерживается браузером — отправим как есть */ }
+  }
+  return {name: file.name, data: (await readAsDataURL(file)).split(",")[1]};
+}
+$("attachBtn").onclick = () => $("fileInput").click();
+$("fileInput").onchange = async (e) => {
+  for (const f of e.target.files) {
+    if (f.size > 25 * 1024 * 1024) { add("error", `${f.name}: больше 25 МБ`); continue; }
+    pendingFiles.push(await prepare(f));
+  }
+  e.target.value = "";
+  renderAttached();
+};
+function renderAttached() {
+  $("attached").innerHTML = "";
+  pendingFiles.forEach((f, i) => {
+    const s = document.createElement("span"); s.textContent = "📎 " + f.name + " ✕";
+    s.onclick = () => { pendingFiles.splice(i, 1); renderAttached(); };
+    $("attached").appendChild(s);
+  });
+}
+
+function send() {
+  const text = input.value.trim();
+  if ((!text && !pendingFiles.length) || !ws || ws.readyState !== 1) return;
+  ws.send(JSON.stringify({type: "message", text, files: pendingFiles}));
+  input.value = ""; pendingFiles = []; renderAttached(); input.style.height = "";
+}
+$("sendBtn").onclick = send;
+input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey && !matchMedia("(pointer:coarse)").matches) { e.preventDefault(); send(); } });
+input.addEventListener("input", () => { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 160) + "px"; });
+$("stopBtn").onclick = () => ws.send(JSON.stringify({type: "stop"}));
+$("newBtn").onclick = () => { if (confirm("Начать новый разговор?")) ws.send(JSON.stringify({type: "reset"})); };
+
+// --- просмотр экрана компьютера ---
+function refreshScreen() { $("screenImg").src = `/screen?token=${encodeURIComponent(token)}&t=${Date.now()}`; }
+$("screenBtn").onclick = () => { $("screenBox").style.display = "flex"; refreshScreen(); screenTimer = setInterval(refreshScreen, 2000); };
+$("closeScreen").onclick = () => { $("screenBox").style.display = "none"; clearInterval(screenTimer); };
+
+function showLogin() {
+  log.style.display = "none"; $("login").style.display = "block"; $("status").textContent = "нужен пароль";
+}
+$("loginBtn").onclick = () => { token = $("tokenInput").value.trim(); localStorage.setItem("agentToken", token); connect(); };
+
+connect();
+</script>
+</body>
+</html>
