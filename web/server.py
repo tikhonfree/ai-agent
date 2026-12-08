@@ -26,7 +26,7 @@ from fastapi.responses import FileResponse, Response
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agent.config import settings  # noqa: E402
-from agent.core import Agent  # noqa: E402
+from agent.core import make_agent  # noqa: E402
 from agent.tools.memory import UPLOADS  # noqa: E402
 
 MAX_UPLOAD = 25 * 1024 * 1024
@@ -51,7 +51,7 @@ class Hub:
         self._ids = itertools.count(1)
         self._pending: dict[int, tuple[threading.Event, list[bool]]] = {}
         self.shared: dict[str, Path] = {}
-        self.agent = Agent(self)
+        self.agent = make_agent(self)
 
     def share_file(self, path: Path) -> str:
         """Делает файл доступным для скачивания в веб-интерфейсе (только этот файл)."""
@@ -181,7 +181,7 @@ async def ws_endpoint(ws: WebSocket, token: str | None = Query(default=None)) ->
     assert hub is not None
     hub.sockets.add(ws)
     await ws.send_json({
-        "type": "hello", "model": settings.model, "busy": hub.busy,
+        "type": "hello", "model": settings.local_model if settings.backend == "ollama" else settings.model, "busy": hub.busy,
         "notes": hub.agent.notes, "desktop": hub.agent.desktop is not None,
     })
     try:

@@ -8,7 +8,7 @@ if not exist .venv (
 )
 if not exist .env (
   copy .env.example .env >nul
-  echo Создан файл .env — впишите ANTHROPIC_API_KEY и запустите снова.
+  echo Создан файл .env — впишите ANTHROPIC_API_KEY или поставьте AGENT_BACKEND=ollama (бесплатно, без ключа) и запустите снова.
   pause
   exit /b
 )

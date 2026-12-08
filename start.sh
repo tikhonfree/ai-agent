@@ -7,5 +7,5 @@ if [ ! -d .venv ]; then
   .venv/bin/pip install -r requirements.txt
   .venv/bin/python -m playwright install chromium
 fi
-[ -f .env ] || { cp .env.example .env; echo "Создан .env — впишите ANTHROPIC_API_KEY и запустите снова."; exit 0; }
+[ -f .env ] || { cp .env.example .env; echo "Создан .env — впишите ANTHROPIC_API_KEY или поставьте AGENT_BACKEND=ollama (бесплатно, без ключа) и запустите снова."; exit 0; }
 exec .venv/bin/python -m web.server

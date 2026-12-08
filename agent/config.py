@@ -22,6 +22,14 @@ def _bool(name: str, default: bool) -> bool:
 
 @dataclass
 class Settings:
+    # claude — Claude по API-ключу; ollama — бесплатная локальная модель без ключа
+    backend: str = os.getenv("AGENT_BACKEND", "claude").strip().lower()
+    ollama_url: str = os.getenv("OLLAMA_URL", "http://127.0.0.1:11434")
+    local_model: str = os.getenv("LOCAL_MODEL", "qwen3:8b")
+    local_ctx: int = int(os.getenv("LOCAL_CTX", "32768"))
+    local_vision: bool = _bool("LOCAL_VISION", False)
+    local_think: bool = _bool("LOCAL_THINK", True)
+
     model: str = os.getenv("AGENT_MODEL", "claude-opus-5-5")
     effort: str = os.getenv("AGENT_EFFORT", "high")
     confirm_mode: str = os.getenv("CONFIRM_MODE", "dangerous").strip().lower()

@@ -8,7 +8,7 @@ import threading
 from pathlib import Path
 
 from agent.config import settings
-from agent.core import Agent
+from agent.core import make_agent
 
 GRAY, CYAN, RED, YELLOW, RESET = "\033[90m", "\033[36m", "\033[31m", "\033[33m", "\033[0m"
 
@@ -45,8 +45,8 @@ class TerminalUI:
 
 
 def main() -> None:
-    agent = Agent(TerminalUI())
-    print(f"AI-агент готов. Модель: {settings.model}. Подтверждения: {settings.confirm_mode}.")
+    agent = make_agent(TerminalUI())
+    print(f"AI-агент готов. Модель: {settings.local_model if settings.backend == 'ollama' else settings.model}. Подтверждения: {settings.confirm_mode}.")
     for note in agent.notes:
         print(f"{YELLOW}{note}{RESET}")
     print("Команды: /new — новый разговор, /file фото.jpg -- задача — прикрепить файл, /exit — выход.")
